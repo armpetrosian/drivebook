@@ -56,12 +56,12 @@ class User extends Authenticatable
 
     public function hasAccessToComfortCategory($comfortCategoryId): bool
     {
-        if (!$this->role) {
+        if (! $this->role) {
             return false;
         }
 
         return $this->role->comfortCategories()
-            ->where('comfort_category_id', $comfortCategoryId)
+            ->whereKey($comfortCategoryId)
             ->exists();
     }
 }

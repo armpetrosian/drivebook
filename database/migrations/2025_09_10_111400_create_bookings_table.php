@@ -19,7 +19,7 @@ return new class extends Migration
             $table->enum('status', ['pending', 'approved', 'rejected', 'completed', 'cancelled'])->default('pending');
             $table->text('rejection_reason')->nullable();
             $table->timestamps();
-            
+
             $table->index(['car_id', 'start_time', 'end_time']);
             $table->index(['user_id', 'start_time']);
         });

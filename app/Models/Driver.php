@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -12,11 +13,11 @@ class Driver extends Model
         'name',
         'phone',
         'license_number',
-        'is_available'
+        'is_available',
     ];
 
     protected $casts = [
-        'is_available' => 'boolean'
+        'is_available' => 'boolean',
     ];
 
     public function car(): HasOne
@@ -29,22 +30,21 @@ class Driver extends Model
         return $this->hasMany(Booking::class);
     }
 
+    /**
+     * Водители, которые доступны и не заняты активными бронями в указанный период.
+     */
+    public function scopeAvailableForPeriod(Builder $query, $startTime, $endTime): Builder
+    {
+        return $query
+            ->where('is_available', true)
+            ->whereDoesntHave('bookings', fn (Builder $q) => $q->active()->overlapping($startTime, $endTime));
+    }
+
     public function isAvailableForPeriod($startTime, $endTime): bool
     {
-        if (!$this->is_available) {
-            return false;
-        }
-
-        return !$this->bookings()
-            ->where(function ($query) use ($startTime, $endTime) {
-                $query->whereBetween('start_time', [$startTime, $endTime])
-                    ->orWhereBetween('end_time', [$startTime, $endTime])
-                    ->orWhere(function ($q) use ($startTime, $endTime) {
-                        $q->where('start_time', '<=', $startTime)
-                            ->where('end_time', '>=', $endTime);
-                    });
-            })
-            ->whereIn('status', ['pending', 'approved'])
+        return static::query()
+            ->whereKey($this->getKey())
+            ->availableForPeriod($startTime, $endTime)
             ->exists();
     }
 }

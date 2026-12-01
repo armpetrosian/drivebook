@@ -12,6 +12,7 @@ class Authenticate extends Middleware
      */
     protected function redirectTo(Request $request): ?string
     {
-        return $request->expectsJson() ? null : route('login');
+        // Чисто API-приложение: страницы логина нет, неавторизованный запрос получает 401.
+        return null;
     }
 }

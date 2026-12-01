@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -15,7 +16,7 @@ class Booking extends Model
         'end_time',
         'purpose',
         'status',
-        'rejection_reason'
+        'rejection_reason',
     ];
 
     protected $casts = [
@@ -38,20 +39,23 @@ class Booking extends Model
         return $this->belongsTo(Driver::class);
     }
 
-    public function scopeActive($query)
+    public const ACTIVE_STATUSES = ['pending', 'approved'];
+
+    /**
+     * Брони, которые занимают автомобиль/водителя (ожидают подтверждения или подтверждены).
+     */
+    public function scopeActive(Builder $query): Builder
     {
-        return $query->whereIn('status', ['pending', 'approved']);
+        return $query->whereIn('status', self::ACTIVE_STATUSES);
     }
 
-    public function scopeForPeriod($query, $startTime, $endTime)
+    /**
+     * Брони, пересекающиеся с полуинтервалом [$startTime, $endTime).
+     * Брони "встык" (окончание одной = началу другой) пересечением не считаются.
+     */
+    public function scopeOverlapping(Builder $query, $startTime, $endTime): Builder
     {
-        return $query->where(function ($q) use ($startTime, $endTime) {
-            $q->whereBetween('start_time', [$startTime, $endTime])
-                ->orWhereBetween('end_time', [$startTime, $endTime])
-                ->orWhere(function ($query) use ($startTime, $endTime) {
-                    $query->where('start_time', '<=', $startTime)
-                        ->where('end_time', '>=', $endTime);
-                });
-        });
+        return $query->where('start_time', '<', $endTime)
+            ->where('end_time', '>', $startTime);
     }
 }

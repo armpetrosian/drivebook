@@ -15,18 +15,16 @@ class CarResource extends JsonResource
             'model' => $this->model,
             'license_plate' => $this->license_plate,
             'year' => $this->year,
-            'comfort_category' => [
+            'comfort_category' => $this->whenLoaded('comfortCategory', fn () => [
                 'id' => $this->comfortCategory->id,
                 'name' => $this->comfortCategory->name,
                 'level' => $this->comfortCategory->level,
-            ],
-            'driver' => $this->whenLoaded('driver', function () {
-                return [
-                    'id' => $this->driver->id,
-                    'name' => $this->driver->name,
-                    'phone' => $this->driver->phone,
-                ];
-            }),
+            ]),
+            'driver' => $this->whenLoaded('driver', fn () => $this->driver ? [
+                'id' => $this->driver->id,
+                'name' => $this->driver->name,
+                'phone' => $this->driver->phone,
+            ] : null),
         ];
     }
 }

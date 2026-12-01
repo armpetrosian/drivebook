@@ -6,55 +6,58 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AvailableCarsRequest;
 use App\Http\Resources\CarResource;
 use App\Models\Car;
-use App\Models\ComfortCategory;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Auth;
 
 class CarController extends Controller
 {
+    /**
+     * Список автомобилей, доступных текущему пользователю на указанный период.
+     */
     public function available(AvailableCarsRequest $request): JsonResponse
     {
-        $user = Auth::user();
-        $startTime = $request->input('start_time');
-        $endTime = $request->input('end_time');
+        $user = $request->user();
+        $startTime = $request->date('start_time');
+        $endTime = $request->date('end_time');
 
-        $availableCategoryIds = $user->role->comfortCategories->pluck('id');
+        $allowedCategoryIds = $user->role?->comfortCategories()->pluck('comfort_categories.id') ?? collect();
 
-        $query = Car::query()
-            ->with(['comfortCategory', 'driver'])
-            ->where('is_available', true)
-            ->whereIn('comfort_category_id', $availableCategoryIds);
+        if ($request->filled('comfort_category_id')) {
+            $comfortCategoryId = (int) $request->input('comfort_category_id');
 
-        if ($request->has('comfort_category_id')) {
-            $comfortCategoryId = $request->input('comfort_category_id');
-
-            if (!$user->hasAccessToComfortCategory($comfortCategoryId)) {
-                return response()->json([
-                    'message' => 'У вас нет доступа к указанной категории комфорта'
+            if (! $allowedCategoryIds->contains($comfortCategoryId)) {
+                return $this->json([
+                    'message' => 'У вас нет доступа к указанной категории комфорта',
                 ], 403);
             }
 
-            $query->where('comfort_category_id', $comfortCategoryId);
+            $allowedCategoryIds = collect([$comfortCategoryId]);
         }
 
-        if ($request->has('car_model')) {
-            $carModel = $request->input('car_model');
+        $query = Car::query()
+            ->with(['comfortCategory', 'driver'])
+            ->whereIn('comfort_category_id', $allowedCategoryIds)
+            ->availableForPeriod($startTime, $endTime)
+            ->orderBy('id');
+
+        if ($request->filled('car_model')) {
+            $carModel = addcslashes($request->input('car_model'), '\\%_');
             $query->where('model', 'like', "%{$carModel}%");
         }
 
         $cars = $query->get();
 
-        $availableCars = $cars->filter(function ($car) use ($startTime, $endTime) {
-            return $car->isAvailableForPeriod($startTime, $endTime);
-        });
-
-        return response()->json([
-            'data' => CarResource::collection($availableCars),
+        return $this->json([
+            'data' => CarResource::collection($cars),
             'meta' => [
-                'total' => $availableCars->count(),
-                'start_time' => $startTime,
-                'end_time' => $endTime,
-            ]
+                'total' => $cars->count(),
+                'start_time' => $startTime->toDateTimeString(),
+                'end_time' => $endTime->toDateTimeString(),
+            ],
         ]);
+    }
+
+    private function json(array $data, int $status = 200): JsonResponse
+    {
+        return response()->json($data, $status, [], JSON_UNESCAPED_UNICODE);
     }
 }

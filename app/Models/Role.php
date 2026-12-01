@@ -16,6 +16,6 @@ class Role extends Model
 
     public function comfortCategories(): BelongsToMany
     {
-        return $this->belongsToMany(ComfortCategory::class,'role_comfort_category');
+        return $this->belongsToMany(ComfortCategory::class, 'role_comfort_category');
     }
 }

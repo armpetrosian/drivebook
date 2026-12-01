@@ -2,100 +2,76 @@
 
 namespace Database\Seeders;
 
-use App\Models\ComfortCategory;
-use App\Models\Role;
-use App\Models\Driver;
 use App\Models\Car;
+use App\Models\ComfortCategory;
+use App\Models\Driver;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 
 class DatabaseSeeder extends Seeder
 {
+    /**
+     * Сидер идемпотентен: повторный запуск обновляет записи, а не создаёт дубли.
+     */
     public function run(): void
     {
-        // категории
-        $comfortCategories = [
+        // Категории комфорта
+        $categories = collect([
             ['name' => 'Эконом', 'level' => 1],
             ['name' => 'Комфорт', 'level' => 2],
             ['name' => 'Бизнес', 'level' => 3],
             ['name' => 'Премиум', 'level' => 4],
-        ];
+        ])->mapWithKeys(fn (array $data) => [$data['name'] => ComfortCategory::updateOrCreate(['name' => $data['name']], $data)]);
 
-        foreach ($comfortCategories as $category) {
-            ComfortCategory::create($category);
-        }
-
-        // роли
+        // Роли и доступные им категории
         $roles = [
-            ['name' => 'Менеджер', 'description' => 'Менеджер среднего звена'],
-            ['name' => 'Руководитель отдела', 'description' => 'Руководитель отдела'],
-            ['name' => 'Директор', 'description' => 'Директор компании'],
+            'Менеджер' => ['description' => 'Менеджер среднего звена', 'categories' => ['Эконом', 'Комфорт'], 'email' => 'manager@example.com'],
+            'Руководитель отдела' => ['description' => 'Руководитель отдела', 'categories' => ['Комфорт', 'Бизнес'], 'email' => 'head@example.com'],
+            'Директор' => ['description' => 'Директор компании', 'categories' => ['Бизнес', 'Премиум'], 'email' => 'director@example.com'],
         ];
 
-        foreach ($roles as $role) {
-            $createdRole = Role::create($role);
+        foreach ($roles as $name => $data) {
+            $role = Role::updateOrCreate(['name' => $name], ['description' => $data['description']]);
 
-            // категории комфорта для ролей
-            if ($role['name'] === 'Менеджер') {
-                $createdRole->comfortCategories()->attach([1, 2]);
-            } elseif ($role['name'] === 'Руководитель отдела') {
-                $createdRole->comfortCategories()->attach([2, 3]);
-            } elseif ($role['name'] === 'Директор') {
-                $createdRole->comfortCategories()->attach([3, 4]);
-            }
+            $role->comfortCategories()->sync(
+                collect($data['categories'])->map(fn (string $category) => $categories[$category]->id)
+            );
+
+            // По одному тестовому пользователю на роль (пароль: password)
+            User::updateOrCreate(['email' => $data['email']], [
+                'name' => "Тестовый пользователь ({$name})",
+                'password' => Hash::make('password'),
+                'role_id' => $role->id,
+            ]);
         }
 
-        // пользователи
-        $user = User::create([
-            'name' => 'Тестовый Менеджер',
-            'email' => 'manager@example.com',
-            'password' => Hash::make('password'),
-            'role_id' => Role::where('name', 'Менеджер')->first()->id,
-        ]);
-
-        // водители
-        $drivers = [
-            ['name' => 'Иванов Иван Иванович', 'phone' => '+79001234567', 'license_number' => 'АВ123456'],
-            ['name' => 'Петров Петр Петрович', 'phone' => '+79007654321', 'license_number' => 'ВС654321'],
-            ['name' => 'Сидоров Сидор Сидорович', 'phone' => '+79009876543', 'license_number' => 'ЕК789012'],
-        ];
-
-        foreach ($drivers as $driver) {
-            Driver::create($driver);
-        }
-
-        // автомобили
+        // Водители и автомобили
         $cars = [
-            [
-                'make' => 'Lada',
-                'model' => 'Granta',
-                'license_plate' => 'А123АА777',
-                'year' => 2022,
-                'comfort_category_id' => 1, // эконом
-                'driver_id' => 1,
-            ],
-            [
-                'make' => 'Kia',
-                'model' => 'Rio',
-                'license_plate' => 'В456ВВ777',
-                'year' => 2021,
-                'comfort_category_id' => 2, // комфорт
-                'driver_id' => 2,
-            ],
-            [
-                'make' => 'Toyota',
-                'model' => 'Camry',
-                'license_plate' => 'Е789ЕЕ777',
-                'year' => 2023,
-                'comfort_category_id' => 3, // бизнес
-                'driver_id' => 3,
-            ],
+            ['make' => 'Lada', 'model' => 'Granta', 'license_plate' => 'А123АА777', 'year' => 2022, 'category' => 'Эконом',
+                'driver' => ['name' => 'Иванов Иван Иванович', 'phone' => '+79001234567', 'license_number' => 'АВ123456']],
+            ['make' => 'Kia', 'model' => 'Rio', 'license_plate' => 'В456ВВ777', 'year' => 2021, 'category' => 'Комфорт',
+                'driver' => ['name' => 'Петров Петр Петрович', 'phone' => '+79007654321', 'license_number' => 'ВС654321']],
+            ['make' => 'Toyota', 'model' => 'Camry', 'license_plate' => 'Е789ЕЕ777', 'year' => 2023, 'category' => 'Бизнес',
+                'driver' => ['name' => 'Сидоров Сидор Сидорович', 'phone' => '+79009876543', 'license_number' => 'ЕК789012']],
+            ['make' => 'Mercedes-Benz', 'model' => 'S-Class', 'license_plate' => 'К001КК777', 'year' => 2024, 'category' => 'Премиум',
+                'driver' => ['name' => 'Кузнецов Алексей Сергеевич', 'phone' => '+79005553535', 'license_number' => 'МН345678']],
         ];
 
-        foreach ($cars as $car) {
-            Car::create($car);
+        foreach ($cars as $data) {
+            $driver = Driver::updateOrCreate(
+                ['license_number' => $data['driver']['license_number']],
+                $data['driver']
+            );
+
+            Car::updateOrCreate(['license_plate' => $data['license_plate']], [
+                'make' => $data['make'],
+                'model' => $data['model'],
+                'year' => $data['year'],
+                'comfort_category_id' => $categories[$data['category']]->id,
+                'driver_id' => $driver->id,
+            ]);
         }
     }
 }
